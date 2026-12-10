@@ -2,8 +2,8 @@ name: Rebuild Java 17 On Upstream Update
 
 on:
   schedule:
-    - cron: "0 0 * * *"   # daily: rebuild only if an upstream digest changed
-    - cron: "30 0 * * 1"  # weekly: rebuild anyway, to pick up Ubuntu security updates (apt-get upgrade)
+    - cron: "0 0 * * 0,2-6"  # Tuesday to Sunday: rebuild only if an upstream digest changed
+    - cron: "0 0 * * 1"      # Monday: rebuild anyway, to pick up Ubuntu security updates (apt-get upgrade)
   workflow_dispatch:
     inputs:
       force:
@@ -74,7 +74,7 @@ jobs:
           build=false
           if [ "${changed}" = "true" ]; then
             echo "reason: upstream digest changed"; build=true
-          elif [ "${{ github.event.schedule }}" = "30 0 * * 1" ]; then
+          elif [ "${{ github.event.schedule }}" = "0 0 * * 1" ]; then
             echo "reason: weekly rebuild for system package updates"; build=true
           elif [ "${{ inputs.force }}" = "true" ]; then
             echo "reason: forced by manual dispatch"; build=true

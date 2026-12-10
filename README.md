@@ -85,7 +85,9 @@ What happens during the build:
 
 `./build-and-push.sh` builds and pushes all supported versions (`Java 17/21/25`) for `linux/amd64` and `linux/arm64` to Docker Hub. It requires `docker login`. Use `./build-and-push.sh <17|21|25>` to release a single version's 3 tags.
 
-The images are also rebuilt and pushed automatically by CI whenever the upstream `maven:3.9-eclipse-temurin-*` and `eclipse-temurin:*-jre` base images change.
+The images are also rebuilt and pushed automatically by CI whenever the upstream `maven:3.9-eclipse-temurin-*` and `eclipse-temurin:*-jre` base images change, and every Monday even when they do not. A manual run of the workflow rebuilds when `force` is ticked.
+
+The `base` and `dist` stages apply the Ubuntu security updates (`apt-get upgrade`) on top of the upstream image and remove `/usr/bin/pebble`, which none of our services use. Every rebuild overwrites the `zcscompany/java:<version>-*` tags: services pick up the new image at their next build.
 
 ## Related projects
 

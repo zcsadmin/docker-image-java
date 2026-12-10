@@ -8,8 +8,13 @@ FROM maven:3.9-eclipse-temurin-21 AS base
 # Also drop /usr/bin/pebble: Canonical's service manager, shipped by the ubuntu
 # rock outside any apt package (so apt never patches its Go runtime) and unused
 # by our images and services.
+# APT_REFRESH changes at every build-and-push.sh run, so this layer is never
+# reused from the BuildKit cache of an earlier run; noninteractive + confold keep
+# dpkg from stopping on a conffile prompt with no TTY.
+ARG APT_REFRESH=
 RUN set -ex; apt-get update && \
-    apt-get upgrade -y --no-install-recommends && \
+    DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
+        -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold && \
     rm -rf /var/lib/apt/lists/* && \
     rm -f /usr/bin/pebble
 
@@ -61,8 +66,13 @@ FROM eclipse-temurin:21-jre AS dist
 # Also drop /usr/bin/pebble: Canonical's service manager, shipped by the ubuntu
 # rock outside any apt package (so apt never patches its Go runtime) and unused
 # by our images and services.
+# APT_REFRESH changes at every build-and-push.sh run, so this layer is never
+# reused from the BuildKit cache of an earlier run; noninteractive + confold keep
+# dpkg from stopping on a conffile prompt with no TTY.
+ARG APT_REFRESH=
 RUN set -ex; apt-get update && \
-    apt-get upgrade -y --no-install-recommends && \
+    DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
+        -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold && \
     rm -rf /var/lib/apt/lists/* && \
     rm -f /usr/bin/pebble
 
