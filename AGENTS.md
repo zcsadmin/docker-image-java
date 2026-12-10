@@ -5,9 +5,9 @@ Docker image builder repo for `zcscompany/java` images on Docker Hub (base/dev/d
 ## Layout
 
 - `Dockerfile17` / `Dockerfile21` / `Dockerfile25` — identical except the 2 `FROM` lines. Stages per file:
-  - `base`: `maven:3.9-eclipse-temurin-XX`, app user `bob` (uid/gid 8989), `WORKDIR /app`; persists `DOCKER_USER`/`DOCKER_GROUP` as env vars (needed by `fix-perm.sh` and downstream `COPY --chown`)
+  - `base`: `maven:3.9-eclipse-temurin-XX` + `apt-get upgrade` and `/usr/bin/pebble` removed (see Gotchas), app user `bob` (uid/gid 8989), `WORKDIR /app`; persists `DOCKER_USER`/`DOCKER_GROUP` as env vars (needed by `fix-perm.sh` and downstream `COPY --chown`)
   - `dev`: base + `fix-perm.sh` at `/fix-perm.sh`, entrypoint `sleep infinity` (container idles for mounted volumes)
-  - `dist`: `eclipse-temurin:XX-jre` only — deliberately no Maven; same `bob` user and env persistence
+  - `dist`: `eclipse-temurin:XX-jre` + `apt-get upgrade` and `/usr/bin/pebble` removed only — deliberately no Maven; same `bob` user and env persistence
 - `build-and-push.sh` — buildx multi-arch build; optional version arg `17|21|25` builds that version's 3 tags (e.g. `bash build-and-push.sh 21`), no arg builds all 9; `--push` is hardcoded (no dry-run)
 - `fix-perm.sh` — UID/GID fixer baked into the dev image; driven by `FIX_UID`/`FIX_GID` env vars; resolves `bob` via the persisted `DOCKER_USER`/`DOCKER_GROUP` env vars and fails fast if they are missing; re-owns only `/app` and `/home/bob` (it must never chown the whole filesystem)
 - `.github/state/*.digest` — last-pushed upstream base-image digests; auto-committed by CI as `github-actions[bot]`
@@ -24,7 +24,12 @@ Docker image builder repo for `zcscompany/java` images on Docker Hub (base/dev/d
 - Any change to one Dockerfile must be mirrored to the other (they differ only by version)
 - User `bob` (uid/gid 8989) is load-bearing for `fix-perm.sh`; keep the fixed ids
 - The persisted `ENV DOCKER_USER`/`DOCKER_GROUP` lines in the `base` and `dist` stages are load-bearing for `fix-perm.sh`; never drop them when editing the Dockerfiles
-- CI (`.github/workflows/rebuild-java-{17,21,25}.yml`): one workflow per version, run nightly (UTC, 17→00:00, 21→02:00, 25→04:00, 2h apart) + manual dispatch. Each compares its version's 2 upstream digests (skopeo) vs `.github/state/*.digest`; on a change it rebuilds+pushes that version's 3 tags, then commits/pushes the updated digest files as `github-actions[bot]`. Deleting a digest file forces a rebuild. Do not hand-edit or commit digest files.
+- CI (`.github/workflows/rebuild-java-{17,21,25}.yml`): one workflow per version, run nightly (UTC, Tuesday to Sunday 17→00:00, 21→02:00, 25→04:00, 2h apart; Mondays at :30, see below) + manual dispatch. Each compares its version's 2 upstream digests (skopeo) vs `.github/state/*.digest`; on a change it rebuilds+pushes that version's 3 tags, then commits/pushes the updated digest files as `github-actions[bot]`. Deleting a digest file forces a rebuild. Do not hand-edit or commit digest files.
+- On **Mondays** the run rebuilds even when the digests are unchanged (separate cron on Monday at :30 — 17→00:30, 21→02:30, 25→04:30, off the top of the hour, when GitHub delays or drops scheduled runs most — while the digest-only cron runs Tuesday to Sunday at :00, so the two never overlap), because the `base` and `dist` stages run `apt-get upgrade` and Ubuntu security fixes land between upstream rebuilds (AP-5539). A manual dispatch rebuilds only on a digest change, unless `force` is ticked. Digest files are committed only when a digest changed.
+- **Every rebuild overwrites the shared `zcscompany/java:<version>-*` tags**: all downstream Java services pick up the new image at their next build.
+- `security-scan.yml` runs Trivy daily (06:00 UTC) on all 9 published tags and uploads SARIF to code scanning: `CRITICAL,HIGH,MEDIUM`, fixable findings only (`ignore-unfixed`). `aquasecurity/trivy-action` is pinned to a commit SHA: bump it deliberately, keeping the version comment.
+- `/usr/bin/pebble` (Canonical's service manager) comes with the `ubuntu` rock under the Temurin images, outside any apt package: `apt-get upgrade` never patches its Go runtime, so Trivy kept flagging it. Nothing in our images or services uses it, so both stages delete it (AP-5539). If a service ever needs it, remove the `rm` instead of adding a `.trivyignore`
+- The apt layer takes `ARG APT_REFRESH`, set by `build-and-push.sh` to the run's timestamp: without it BuildKit could reuse a cached, outdated `apt-get upgrade` layer. `apt-get upgrade` runs noninteractive with `--force-confold`, so a changed conffile never stops the build
 - CI runners are pinned to `ubuntu-26.04` (deliberate migration ahead of the `ubuntu-latest` rollout, actions/runner-images#14748); do not revert to `ubuntu-latest`
 - Pushing builds SBOM + provenance attestations (`--sbom=true --provenance=true`)
 
@@ -51,4 +56,4 @@ Medium-severity findings from the 2026-09 repo audit, deliberately not fixed yet
 - Cross-repo consistency:
   - the node repo (`docker-image-node`) persists `DOCKER_USER`/`DOCKER_GROUP` only as ARG and has the same latent `fix-perm.sh` bug fixed here; align it (python already persists them via `ENV`)
   - `bob` is uid/gid 8989 here but 1000 in the node/python repos — the shared "same conventions" story would be stronger if aligned, or at least documented
-- Cosmetic: missing trailing newline in the workflow YAMLs and `LICENSE`; trailing whitespace on the `adduser` line (Dockerfile line 11); version list ordering in `build-and-push.sh` (descending) vs README (ascending)
+- Cosmetic: missing trailing newline in `LICENSE`; trailing whitespace on the `adduser` line (Dockerfile line 11); version list ordering in `build-and-push.sh` (descending) vs README (ascending)

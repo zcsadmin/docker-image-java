@@ -22,13 +22,13 @@ jobs:
 
     steps:
       - name: Run Trivy vulnerability scanner
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: image
           image-ref: zcscompany/java:${{ matrix.version }}-${{ matrix.flavour }}
           format: sarif
           output: trivy-${{ matrix.version }}-${{ matrix.flavour }}.sarif
-          severity: CRITICAL,HIGH
+          severity: CRITICAL,HIGH,MEDIUM
           ignore-unfixed: true
           exit-code: "0"
           cache: "false"

@@ -2,8 +2,15 @@ name: Rebuild Java 17 On Upstream Update
 
 on:
   schedule:
-    - cron: "0 0 * * *"
+    - cron: "0 0 * * 0,2-6"  # Tuesday to Sunday: rebuild only if an upstream digest changed
+    - cron: "30 0 * * 1"     # Monday: rebuild anyway, to pick up Ubuntu security updates (apt-get upgrade)
+      # keep the Monday cron string in sync with the github.event.schedule check in "Compare digests"
   workflow_dispatch:
+    inputs:
+      force:
+        description: "Rebuild and push even if the upstream digests are unchanged"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -65,13 +72,23 @@ jobs:
           fi
           echo "changed=${changed}" >> "$GITHUB_OUTPUT"
 
+          build=false
+          if [ "${changed}" = "true" ]; then
+            echo "reason: upstream digest changed"; build=true
+          elif [ "${{ github.event.schedule }}" = "30 0 * * 1" ]; then
+            echo "reason: weekly rebuild for system package updates"; build=true
+          elif [ "${{ inputs.force }}" = "true" ]; then
+            echo "reason: forced by manual dispatch"; build=true
+          fi
+          echo "build=${build}" >> "$GITHUB_OUTPUT"
+
       - name: Login to Docker Hub
-        if: steps.compare.outputs.changed == 'true'
+        if: steps.compare.outputs.build == 'true'
         run: |
           echo "${{ secrets.DOCKERHUB_TOKEN }}" | docker login -u "${{ secrets.DOCKERHUB_USERNAME }}" --password-stdin
 
       - name: Build and push Java 17 images
-        if: steps.compare.outputs.changed == 'true'
+        if: steps.compare.outputs.build == 'true'
         run: |
           set -euo pipefail
           bash ./build-and-push.sh 17
@@ -91,5 +108,5 @@ jobs:
           git push
 
       - name: Skip build when unchanged
-        if: steps.compare.outputs.changed == 'false'
+        if: steps.compare.outputs.build != 'true'
         run: echo "Upstream maven:3.9-eclipse-temurin-17 and eclipse-temurin:17-jre digests unchanged. Skipping build."
