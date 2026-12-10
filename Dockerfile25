@@ -3,6 +3,16 @@
 #
 FROM maven:3.9-eclipse-temurin-25 AS base
 
+# Apply Ubuntu security updates on top of the upstream image: upstream is rebuilt
+# only from time to time, so its system packages lag behind the fixes (AP-5539).
+# Also drop /usr/bin/pebble: Canonical's service manager, shipped by the ubuntu
+# rock outside any apt package (so apt never patches its Go runtime) and unused
+# by our images and services.
+RUN set -ex; apt-get update && \
+    apt-get upgrade -y --no-install-recommends && \
+    rm -rf /var/lib/apt/lists/* && \
+    rm -f /usr/bin/pebble
+
 ARG DOCKER_USER=bob
 ARG DOCKER_GROUP=bob
 
@@ -45,6 +55,16 @@ ENTRYPOINT ["/bin/sleep", "infinity"]
 # Dist image
 #
 FROM eclipse-temurin:25-jre AS dist
+
+# Apply Ubuntu security updates on top of the upstream image: upstream is rebuilt
+# only from time to time, so its system packages lag behind the fixes (AP-5539).
+# Also drop /usr/bin/pebble: Canonical's service manager, shipped by the ubuntu
+# rock outside any apt package (so apt never patches its Go runtime) and unused
+# by our images and services.
+RUN set -ex; apt-get update && \
+    apt-get upgrade -y --no-install-recommends && \
+    rm -rf /var/lib/apt/lists/* && \
+    rm -f /usr/bin/pebble
 
 ARG DOCKER_USER=bob
 ARG DOCKER_GROUP=bob

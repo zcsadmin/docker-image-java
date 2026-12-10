@@ -5,9 +5,9 @@ Docker image builder repo for `zcscompany/java` images on Docker Hub (base/dev/d
 ## Layout
 
 - `Dockerfile17` / `Dockerfile21` / `Dockerfile25` — identical except the 2 `FROM` lines. Stages per file:
-  - `base`: `maven:3.9-eclipse-temurin-XX`, app user `bob` (uid/gid 8989), `WORKDIR /app`; persists `DOCKER_USER`/`DOCKER_GROUP` as env vars (needed by `fix-perm.sh` and downstream `COPY --chown`)
+  - `base`: `maven:3.9-eclipse-temurin-XX` + `apt-get upgrade`, app user `bob` (uid/gid 8989), `WORKDIR /app`; persists `DOCKER_USER`/`DOCKER_GROUP` as env vars (needed by `fix-perm.sh` and downstream `COPY --chown`)
   - `dev`: base + `fix-perm.sh` at `/fix-perm.sh`, entrypoint `sleep infinity` (container idles for mounted volumes)
-  - `dist`: `eclipse-temurin:XX-jre` only — deliberately no Maven; same `bob` user and env persistence
+  - `dist`: `eclipse-temurin:XX-jre` + `apt-get upgrade` only — deliberately no Maven; same `bob` user and env persistence
 - `build-and-push.sh` — buildx multi-arch build; optional version arg `17|21|25` builds that version's 3 tags (e.g. `bash build-and-push.sh 21`), no arg builds all 9; `--push` is hardcoded (no dry-run)
 - `fix-perm.sh` — UID/GID fixer baked into the dev image; driven by `FIX_UID`/`FIX_GID` env vars; resolves `bob` via the persisted `DOCKER_USER`/`DOCKER_GROUP` env vars and fails fast if they are missing; re-owns only `/app` and `/home/bob` (it must never chown the whole filesystem)
 - `.github/state/*.digest` — last-pushed upstream base-image digests; auto-committed by CI as `github-actions[bot]`
@@ -25,6 +25,9 @@ Docker image builder repo for `zcscompany/java` images on Docker Hub (base/dev/d
 - User `bob` (uid/gid 8989) is load-bearing for `fix-perm.sh`; keep the fixed ids
 - The persisted `ENV DOCKER_USER`/`DOCKER_GROUP` lines in the `base` and `dist` stages are load-bearing for `fix-perm.sh`; never drop them when editing the Dockerfiles
 - CI (`.github/workflows/rebuild-java-{17,21,25}.yml`): one workflow per version, run nightly (UTC, 17→00:00, 21→02:00, 25→04:00, 2h apart) + manual dispatch. Each compares its version's 2 upstream digests (skopeo) vs `.github/state/*.digest`; on a change it rebuilds+pushes that version's 3 tags, then commits/pushes the updated digest files as `github-actions[bot]`. Deleting a digest file forces a rebuild. Do not hand-edit or commit digest files.
+- Each rebuild workflow also **rebuilds every Monday** (UTC, 17→00:30, 21→02:30, 25→04:30) even when the digests are unchanged, because the `base` and `dist` stages run `apt-get upgrade` and Ubuntu security fixes land between upstream rebuilds (AP-5539). A manual dispatch rebuilds only on a digest change, unless `force` is ticked. Digest files are committed only when a digest changed.
+- **Every rebuild overwrites the shared `zcscompany/java:<version>-*` tags**: all downstream Java services pick up the new image at their next build.
+- `security-scan.yml` runs Trivy daily (06:00 UTC) on all 9 published tags and uploads SARIF to code scanning: `CRITICAL,HIGH,MEDIUM`, fixable findings only (`ignore-unfixed`). `aquasecurity/trivy-action` is pinned to a commit SHA: bump it deliberately, keeping the version comment.
 - CI runners are pinned to `ubuntu-26.04` (deliberate migration ahead of the `ubuntu-latest` rollout, actions/runner-images#14748); do not revert to `ubuntu-latest`
 - Pushing builds SBOM + provenance attestations (`--sbom=true --provenance=true`)
 
