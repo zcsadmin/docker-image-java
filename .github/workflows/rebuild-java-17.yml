@@ -4,6 +4,7 @@ on:
   schedule:
     - cron: "0 0 * * 0,2-6"  # Tuesday to Sunday: rebuild only if an upstream digest changed
     - cron: "30 0 * * 1"     # Monday: rebuild anyway, to pick up Ubuntu security updates (apt-get upgrade)
+      # keep the Monday cron string in sync with the github.event.schedule check in "Compare digests"
   workflow_dispatch:
     inputs:
       force:
